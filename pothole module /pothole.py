@@ -7,7 +7,7 @@ USE_YOLO = True
 MODEL_PATH = "best.pt"
 model = YOLO(MODEL_PATH) if USE_YOLO else None
 print("[MODEL] Loaded", MODEL_PATH, "USE_YOLO:", USE_YOLO)
-pothole_photo = cv2.imread("realpothole.webp")
+pothole_photo = cv2.imread("pothole2.jpeg")
 print("[PHOTO] Loaded:", pothole_photo is not None)
 
 pothole_dataset = [
@@ -47,8 +47,10 @@ world.set_weather(carla.WeatherParameters(cloudiness=15, sun_altitude_angle=75))
 
 # Only lane dashes and poles. NO pothole boxes.
 for x in range(0, 500, 10):
-    world.debug.draw_box(carla.BoundingBox(carla.Location(x=x, y=0, z=0.03),
-        carla.Vector3D(2.0, 0.15, 0.03)), carla.Rotation(), 0.05, carla.Color(255,255,255), 0)
+    world.debug.draw_box(carla.BoundingBox(carla.Location(x=x, y=5.5, z=1.5),
+        carla.Vector3D(0.15, 0.15, 1.5)), carla.Rotation(), 0.05, carla.Color(255,0,0), 0)
+    world.debug.draw_box(carla.BoundingBox(carla.Location(x=x, y=-5.5, z=1.5),
+        carla.Vector3D(0.15, 0.15, 1.5)), carla.Rotation(), 0.05, carla.Color(0,0,255), 0)
     world.debug.draw_box(carla.BoundingBox(carla.Location(x=x, y=5.5, z=1.5),
         carla.Vector3D(0.15, 0.15, 1.5)), carla.Rotation(), 0.05, carla.Color(255,0,0), 0)
     world.debug.draw_box(carla.BoundingBox(carla.Location(x=x, y=-5.5, z=1.5),
@@ -136,7 +138,7 @@ try:
                         mask[py1:py2, px1:px2, None] > 0, patch[py1:py2, px1:px2], roi)
 
             if USE_YOLO and frame % 5 == 0:
-                res = model(arr, conf=0.25, verbose=False)[0]
+                res = model(arr, conf=0.55, verbose=False)[0]
                 yolo_detected = len(res.boxes) > 0
                 yolo_conf = float(res.boxes.conf.max()) if yolo_detected else 0.0
                 for b in res.boxes:
@@ -170,14 +172,18 @@ try:
         elif closest and dist < 35 and abs(pothole_dy) < 1.6:
             if dist > 28:
                 state, forward = "CAUTION", 6.0
-            elif opposite_free(car_x):
+            elif yolo_detected and yolo_conf > 0.65 and opposite_free(car_x):
                 state, forward = "AVOID", 5.0
                 target_y, avoiding, return_x = LANE_OPP, True, closest["x"] + 12
-                print(f"[{car_x:.0f}m] POTHOLE {dist:.1f}m YOLO:{yolo_detected} Conf:{yolo_conf:.2f} - AVOID, lane free")
+                print(f"[{car_x:.0f}m] REAL POTHOLE YOLO:{yolo_conf:.2f} - AVOID")
+            elif not yolo_detected:
+                state, forward = "STAIN_IGNORE", 7.0
+                target_y = LANE_EGO
+                print(f"[{car_x:.0f}m] STAIN YOLO:False - NO AVOID")
             else:
                 state, forward = "SLOW_OVER", 3.3
                 target_y = LANE_EGO
-                print(f"[{car_x:.0f}m] POTHOLE {dist:.1f}m YOLO:{yolo_detected} - SLOW OVER, vehicle coming")
+                print(f"[{car_x:.0f}m] POTHOLE but vehicle coming - SLOW OVER")
 
         lateral = 2.0 if target_y - car_y > 0.3 else -2.0 if target_y - car_y < -0.3 else 0
         car_x += forward * DT
